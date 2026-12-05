@@ -1,62 +1,66 @@
 # Omarchy Memory Optimization — Orange Pi Zero 3 (SBC)
 
-Conjunto de scripts, serviços `systemd`, ajustes de kernel/ZRAM e overrides do Hyprland criados especificamente para controlar o consumo de memória do **Omarchy Linux** no **SBC Orange Pi Zero 3** (Allwinner H618, GPU Mali-G31, 4 GiB RAM).
+Memory optimization scripts, `systemd` startup services, kernel/ZRAM tuning, and Hyprland overrides tailored for running **Omarchy Linux** smoothly on the **Orange Pi Zero 3 SBC** (Allwinner H618, Mali-G31 GPU, 4 GiB RAM).
 
-> **Segurança com o Omarchy:** nenhum arquivo em `/usr/share/omarchy/` é modificado. Todas as customizações ficam em `~/.config/`, `~/.local/bin/` e drop-ins em `/etc/`, preservando compatibilidade com `omarchy update`.
+![Orange Pi Zero 3 Omarchy Demo](assets/orangepi-zero3-demo.gif)
 
----
-
-## Por que este projeto existe?
-
-Em um **Orange Pi Zero 3 (4 GiB RAM / ~3.8 GiB utilizáveis)**, a instalação padrão do Omarchy inicia diversos daemons voltados a desktops/notebooks (ditado por voz Superwhisper, XWayland, Fcitx5, GVFS, portal Flatpak, acessibilidade AT-SPI, UPower, Power Profiles, animações/blur/sombras do compositor), consumindo **~1.6 GiB de RAM em repouso** sem nenhum aplicativo aberto.
-
-Este projeto reduz o consumo base no startup e adiciona um **loop inteligente de limpeza condicional** que só atua quando a memória disponível (`MemAvailable`) cai abaixo de um limite configurado — evitando desgaste desnecessário no cartão SD/eMMC.
+> **Omarchy-safe:** No files in `/usr/share/omarchy/` are modified. All customizations live under `~/.config/`, `~/.local/bin/`, and `/etc/` drop-ins, staying fully compatible with `omarchy update`.
 
 ---
 
-## O que é otimizado
+## Why this project exists
 
-### 1. Otimizações de usuário (`install-user.sh` — sem `sudo`)
-- **Desativa e mascara serviços pesados opcionais no startup:**
+On an **Orange Pi Zero 3 (4 GiB RAM / ~3.8 GiB usable)**, the default Omarchy desktop starts several background daemons designed for full desktops/laptops (Superwhisper voice dictation, XWayland, Fcitx5, GVFS, Flatpak document portal, AT-SPI accessibility, UPower, Power Profiles, and GPU-heavy compositor animations/blur/shadows), consuming **~1.6 GiB of RAM at idle** with no apps open.
+
+This project cuts baseline startup memory usage and runs a **conditional memory cleanup loop** that only triggers when `MemAvailable` drops below a safe threshold — keeping RAM under control without causing unnecessary SD/eMMC wear.
+
+---
+
+## What is optimized
+
+### 1. User-level optimizations (`install-user.sh` — no `sudo` required)
+- **Disables and masks heavy optional user services at startup:**
   - `superwhisper.service` (daemon + indicator + cloud workers — ~230 MiB)
   - `omarchy-fcitx5.service` (~43 MiB)
   - `owed.service` (wallpaper engine daemon)
-  - `gvfs-daemon.service` e `gvfs-metadata.service` (~45–50 MiB)
+  - `gvfs-daemon.service` & `gvfs-metadata.service` (~45–50 MiB)
   - `at-spi-dbus-bus.service` (~25–30 MiB)
   - `xdg-document-portal.service` (~27 MiB)
-- **Hyprland low-memory (`hypr/orangepi-zero3-lowmem.lua`):**
-  - Desativa `animations`, `decoration.blur`, `decoration.shadow` e `xwayland` via `~/.config/hypr/looknfeel.lua` (economiza RAM do compositor e `Shmem` da GPU Mali-G31 integrada).
-- **Serviços `systemd --user` no startup:**
-  - `omarchy-startup-optimize.service`: garante que daemons opcionais não fiquem ativos ao subir a sessão gráfica.
-  - `omarchy-mem-cleaner.service`: loop condicional que verifica `MemAvailable` a cada 60s e, quando cai abaixo de `900 MiB` (com cooldown de 180s), limpa caches seguros de usuário (`~/.cache/thumbnails`, temporários antigos em `/tmp` e `mesa_shader_cache` > 128 MiB).
+- **Hyprland low-memory overrides (`hypr/orangepi-zero3-lowmem.lua`):**
+  - Disables `animations`, `decoration.blur`, `decoration.shadow`, and `xwayland` via `~/.config/hypr/looknfeel.lua` (cuts compositor RAM and shared GPU `Shmem` buffers on Mali-G31).
+- **Startup `systemd --user` services:**
+  - `omarchy-startup-optimize.service`: ensures optional daemons remain stopped when the graphical session starts.
+  - `omarchy-mem-cleaner.service`: conditional cleanup loop checking `MemAvailable` every 60s; when it drops below `900 MiB` (180s cooldown), cleans safe user caches (`~/.cache/thumbnails`, stale `/tmp` files, and `mesa_shader_cache` > 128 MiB).
 
-### 2. Otimizações de sistema (`install-system.sh` — requer `sudo`)
-- **Kernel VM (`sysctl/99-orangepi-zero3-memory.conf`):**
-  - `vm.swappiness = 160` (prioriza comprimir páginas ociosas no ZRAM)
-  - `vm.vfs_cache_pressure = 150` (recicla caches de dentries/inodes mais cedo)
-  - `vm.page-cluster = 0` e `vm.watermark_boost_factor = 0`
-- **ZRAM com `zstd` (`systemd/system/99-orangepi-zero3-zram.conf`):**
-  - Configura `zram0` com `zram-size = ram` e `compression-algorithm = zstd` para maior taxa de compressão antes de tocar no swap em disco.
-- **Limite de RAM do `systemd-journald` (`systemd/system/20-orangepi-zero3-journald.conf`):**
-  - `RuntimeMaxUse=16M` e `SystemMaxUse=50M`.
-- **Desativa serviços de notebook/mDNS desnecessários no SBC:**
-  - `upower.service`, `power-profiles-daemon.service`, `avahi-daemon.service` e `avahi-daemon.socket`.
-- **Loop condicional de reclaim no kernel (`omarchy-mem-reclaim.service`):**
-  - Monitora `MemAvailable` a cada 60s; quando cai abaixo de `800 MiB` (cooldown de 300s), executa `sync`, `echo 3 > /proc/sys/vm/drop_caches`, `compact_memory` e `journalctl --vacuum-size=16M`.
+### 2. System-level optimizations (`install-system.sh` — requires `sudo`)
+- **Kernel VM tuning (`sysctl/99-orangepi-zero3-memory.conf`):**
+  - `vm.swappiness = 160` (prefers compressing cold anonymous pages into ZRAM)
+  - `vm.vfs_cache_pressure = 150` (reclaims dentry/inode caches earlier)
+  - `vm.page-cluster = 0` & `vm.watermark_boost_factor = 0`
+- **ZRAM with `zstd` (`systemd/system/99-orangepi-zero3-zram.conf`):**
+  - Configures `zram0` with `zram-size = ram` and `compression-algorithm = zstd` for higher compression ratio before touching disk swap.
+- **Journald RAM cap (`systemd/system/20-orangepi-zero3-journald.conf`):**
+  - `RuntimeMaxUse=16M` and `SystemMaxUse=50M`.
+- **Disables laptop/mDNS services unnecessary on the SBC:**
+  - `upower.service`, `power-profiles-daemon.service`, `avahi-daemon.service`, and `avahi-daemon.socket`.
+- **Conditional kernel reclaim loop (`omarchy-mem-reclaim.service`):**
+  - Monitors `MemAvailable` every 60s; when it drops below `800 MiB` (300s cooldown), runs `sync`, `echo 3 > /proc/sys/vm/drop_caches`, `compact_memory`, and `journalctl --vacuum-size=16M`.
 
 ---
 
-## Estrutura do repositório
+## Repository structure
 
 ```text
+├── assets/
+│   └── orangepi-zero3-demo.gif            # Live demo: opening btop & fastfetch on Orange Pi Zero 3
 ├── hypr/
-│   └── orangepi-zero3-lowmem.lua          # Overrides low-memory do Hyprland
+│   └── orangepi-zero3-lowmem.lua          # Low-memory Hyprland overrides
 ├── scripts/
-│   ├── omarchy-mem-cleaner.sh             # Loop condicional de limpeza (usuário)
-│   ├── omarchy-mem-reclaim-root.sh        # Loop condicional de reclaim (kernel/root)
-│   └── omarchy-startup-optimize.sh        # Script de startup da sessão
+│   ├── omarchy-mem-cleaner.sh             # Conditional user-space cleanup loop
+│   ├── omarchy-mem-reclaim-root.sh        # Conditional kernel reclaim loop (root)
+│   └── omarchy-startup-optimize.sh        # Session startup optimization script
 ├── sysctl/
-│   └── 99-orangepi-zero3-memory.conf      # Parâmetros vm.* do kernel
+│   └── 99-orangepi-zero3-memory.conf      # Kernel VM parameters
 ├── systemd/
 │   ├── user/
 │   │   ├── omarchy-mem-cleaner.service
@@ -65,45 +69,45 @@ Este projeto reduz o consumo base no startup e adiciona um **loop inteligente de
 │       ├── omarchy-mem-reclaim.service
 │       ├── 99-orangepi-zero3-zram.conf
 │       └── 20-orangepi-zero3-journald.conf
-├── install-user.sh                        # Instala otimizações de usuário
-├── install-system.sh                      # Instala otimizações de sistema (sudo)
-└── uninstall.sh                           # Reverte todas as alterações
+├── install-user.sh                        # Install user-level optimizations
+├── install-system.sh                      # Install system-level optimizations (sudo)
+└── uninstall.sh                           # Revert all changes
 ```
 
 ---
 
-## Como instalar no Orange Pi Zero 3
+## Installation on Orange Pi Zero 3
 
 ```bash
 git clone https://github.com/Klebiano/omarchy-orangepi-zero3-memory.git
 cd omarchy-orangepi-zero3-memory
 
-# 1. Otimizações de usuário (Hyprland, serviços user, loop de limpeza no startup)
+# 1. User-level optimizations (Hyprland, user services, startup cleanup loop)
 ./install-user.sh
 
-# 2. Otimizações de sistema (sysctl, ZRAM zstd, journald, serviços system, loop kernel reclaim)
+# 2. System-level optimizations (sysctl, ZRAM zstd, journald, system services, kernel reclaim loop)
 sudo ./install-system.sh
 ```
 
-Para aplicar o algoritmo `zstd` no ZRAM caso o dispositivo ainda esteja usando `lzo-rle`, reinicie o Orange Pi após o `install-system.sh`.
+Reboot after running `install-system.sh` to apply `zram` `zstd` compression and start Hyprland without XWayland.
 
 ---
 
-## Monitoramento e logs
+## Monitoring & logs
 
 ```bash
-# Status dos serviços no startup
+# Check startup service status
 systemctl --user status omarchy-mem-cleaner.service omarchy-startup-optimize.service
 systemctl status omarchy-mem-reclaim.service
 
-# Logs das limpezas executadas
+# View cleanup logs
 journalctl --user -u omarchy-mem-cleaner.service -n 30
 journalctl -u omarchy-mem-reclaim.service -n 30
 ```
 
-## Como reverter
+## Reverting
 
 ```bash
-./uninstall.sh         # Reverte alterações de usuário
-sudo ./uninstall.sh    # Reverte alterações de sistema
+./uninstall.sh         # Revert user-level changes
+sudo ./uninstall.sh    # Revert system-level changes
 ```
