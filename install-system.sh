@@ -9,10 +9,21 @@ fi
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-echo "==> Installing sysctl VM tuning"
+echo "==> Installing sysctl VM & microSD writeback tuning"
 install -d -m 0755 /etc/sysctl.d
 install -m 0644 "$REPO_DIR/sysctl/99-orangepi-zero3-memory.conf" /etc/sysctl.d/99-orangepi-zero3-memory.conf
 sysctl --system >/dev/null
+
+echo "==> Installing microSD I/O scheduler & read-ahead udev rule"
+install -d -m 0755 /etc/udev/rules.d
+install -m 0644 "$REPO_DIR/udev/60-orangepi-zero3-io.rules" /etc/udev/rules.d/60-orangepi-zero3-io.rules
+udevadm control --reload-rules >/dev/null 2>&1 || true
+udevadm trigger --subsystem-match=block >/dev/null 2>&1 || true
+
+echo "==> Installing CPU governor (schedutil) & THP (never) tmpfiles rule"
+install -d -m 0755 /etc/tmpfiles.d
+install -m 0644 "$REPO_DIR/tmpfiles/99-orangepi-zero3-perf.conf" /etc/tmpfiles.d/99-orangepi-zero3-perf.conf
+systemd-tmpfiles --create /etc/tmpfiles.d/99-orangepi-zero3-perf.conf >/dev/null 2>&1 || true
 
 echo "==> Installing ZRAM zstd configuration"
 install -d -m 0755 /etc/systemd/zram-generator.conf.d

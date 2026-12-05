@@ -1,6 +1,6 @@
-# Omarchy Memory Optimization — Orange Pi Zero 3 (SBC)
+# Omarchy Memory & Performance Optimization — Orange Pi Zero 3 (SBC)
 
-Memory optimization scripts, `systemd` startup services, kernel/ZRAM tuning, and Hyprland overrides tailored for running **Omarchy Linux** smoothly on the **Orange Pi Zero 3 SBC** (Allwinner H618, Mali-G31 GPU, 4 GiB RAM).
+Memory and SBC performance optimization scripts, `systemd` startup services, kernel/ZRAM/microSD tuning, and Hyprland overrides tailored for running **Omarchy Linux** smoothly on the **Orange Pi Zero 3 SBC** (Allwinner H618, 4x Cortex-A53, Mali-G31 GPU, 4 GiB RAM).
 
 ![Orange Pi Zero 3 Omarchy Demo](assets/orangepi-zero3-demo.gif)
 
@@ -10,9 +10,9 @@ Memory optimization scripts, `systemd` startup services, kernel/ZRAM tuning, and
 
 ## Why this project exists
 
-On an **Orange Pi Zero 3 (4 GiB RAM / ~3.8 GiB usable)**, the default Omarchy desktop starts several background daemons designed for full desktops/laptops (Superwhisper voice dictation, XWayland, Fcitx5, GVFS, Flatpak document portal, AT-SPI accessibility, UPower, Power Profiles, and GPU-heavy compositor animations/blur/shadows), consuming **~1.6 GiB of RAM at idle** with no apps open.
+On an **Orange Pi Zero 3 (4 GiB RAM / ~3.8 GiB usable)** running off a microSD card, the default Omarchy desktop starts several background daemons designed for full desktops/laptops (Superwhisper voice dictation, XWayland, Fcitx5, GVFS, Flatpak document portal, AT-SPI accessibility, UPower, Power Profiles, and GPU-heavy compositor animations/blur/shadows), consuming **~1.6 GiB of RAM at idle** with no apps open.
 
-This project cuts baseline startup memory usage and runs a **conditional memory cleanup loop** that only triggers when `MemAvailable` drops below a safe threshold — keeping RAM under control without causing unnecessary SD/eMMC wear.
+This project cuts idle RAM usage (bringing available RAM up to **~2.5–2.6 GiB**), tunes CPU frequency scaling, microSD I/O, ZRAM, and the Mali-G31 Wayland compositor, and runs a **conditional memory cleanup loop** that only triggers when `MemAvailable` drops below a safe threshold — avoiding unnecessary microSD/eMMC wear.
 
 ---
 
@@ -26,17 +26,23 @@ This project cuts baseline startup memory usage and runs a **conditional memory 
   - `gvfs-daemon.service` & `gvfs-metadata.service` (~45–50 MiB)
   - `at-spi-dbus-bus.service` (~25–30 MiB)
   - `xdg-document-portal.service` (~27 MiB)
-- **Hyprland low-memory overrides (`hypr/orangepi-zero3-lowmem.lua`):**
+- **Hyprland low-memory & GPU tuning (`hypr/orangepi-zero3-lowmem.lua`):**
   - Disables `animations`, `decoration.blur`, `decoration.shadow`, and `xwayland` via `~/.config/hypr/looknfeel.lua` (cuts compositor RAM and shared GPU `Shmem` buffers on Mali-G31).
+  - Enables **`render:direct_scanout = 1`** and disables splash/logo rendering to reduce idle GPU/CPU overhead.
 - **Startup `systemd --user` services:**
   - `omarchy-startup-optimize.service`: ensures optional daemons remain stopped when the graphical session starts.
   - `omarchy-mem-cleaner.service`: conditional cleanup loop checking `MemAvailable` every 60s; when it drops below `900 MiB` (180s cooldown), cleans safe user caches (`~/.cache/thumbnails`, stale `/tmp` files, and `mesa_shader_cache` > 128 MiB).
 
-### 2. System-level optimizations (`install-system.sh` — requires `sudo`)
-- **Kernel VM tuning (`sysctl/99-orangepi-zero3-memory.conf`):**
-  - `vm.swappiness = 160` (prefers compressing cold anonymous pages into ZRAM)
-  - `vm.vfs_cache_pressure = 150` (reclaims dentry/inode caches earlier)
-  - `vm.page-cluster = 0` & `vm.watermark_boost_factor = 0`
+### 2. System-level SBC optimizations (`install-system.sh` — requires `sudo`)
+- **CPU frequency governor (`tmpfiles/99-orangepi-zero3-perf.conf`):**
+  - Switches from legacy `ondemand` to **`schedutil`**, hooking directly into the Linux scheduler for snappier frequency ramp-up to `1.416 GHz` on UI/app launches while dropping to `480 MHz` at idle.
+- **Transparent Huge Pages (`tmpfiles/99-orangepi-zero3-perf.conf`):**
+  - Sets `transparent_hugepage = never` to prevent THP compaction latency spikes and memory waste on 4 GiB ARM SBCs.
+- **MicroSD / eMMC I/O tuning (`udev/60-orangepi-zero3-io.rules`):**
+  - Sets `mq-deadline` I/O scheduler (lower CPU overhead than `kyber`/`bfq` on flash storage) and `read_ahead_kb = 256` for faster sequential app/library reads on `mmcblk*`.
+- **Kernel VM & microSD writeback tuning (`sysctl/99-orangepi-zero3-memory.conf`):**
+  - `vm.swappiness = 160`, `vm.vfs_cache_pressure = 150`, `vm.page-cluster = 0`, `vm.watermark_boost_factor = 0` (favors compressing cold pages into ZRAM and recycling VFS caches earlier).
+  - `vm.dirty_writeback_centisecs = 1500` & `vm.dirty_expire_centisecs = 3000` (batches small microSD writes into larger flushes, cutting I/O stalls and flash wear).
 - **ZRAM with `zstd` (`systemd/system/99-orangepi-zero3-zram.conf`):**
   - Configures `zram0` with `zram-size = ram` and `compression-algorithm = zstd` for higher compression ratio before touching disk swap.
 - **Journald RAM cap (`systemd/system/20-orangepi-zero3-journald.conf`):**
@@ -46,6 +52,12 @@ This project cuts baseline startup memory usage and runs a **conditional memory 
 - **Conditional kernel reclaim loop (`omarchy-mem-reclaim.service`):**
   - Monitors `MemAvailable` every 60s; when it drops below `800 MiB` (300s cooldown), runs `sync`, `echo 3 > /proc/sys/vm/drop_caches`, `compact_memory`, and `journalctl --vacuum-size=16M`.
 
+### 3. Optional manual `/etc/fstab` microSD mount tweak
+For even fewer microSD writes and better responsiveness, you can replace `rw,relatime` on your root `/` `ext4` mount in `/etc/fstab` with:
+```text
+rw,noatime,commit=60
+```
+
 ---
 
 ## Repository structure
@@ -54,13 +66,17 @@ This project cuts baseline startup memory usage and runs a **conditional memory 
 ├── assets/
 │   └── orangepi-zero3-demo.gif            # Live demo: opening btop & fastfetch on Orange Pi Zero 3
 ├── hypr/
-│   └── orangepi-zero3-lowmem.lua          # Low-memory Hyprland overrides
+│   └── orangepi-zero3-lowmem.lua          # Low-memory & direct-scanout Hyprland overrides
 ├── scripts/
 │   ├── omarchy-mem-cleaner.sh             # Conditional user-space cleanup loop
 │   ├── omarchy-mem-reclaim-root.sh        # Conditional kernel reclaim loop (root)
 │   └── omarchy-startup-optimize.sh        # Session startup optimization script
 ├── sysctl/
-│   └── 99-orangepi-zero3-memory.conf      # Kernel VM parameters
+│   └── 99-orangepi-zero3-memory.conf      # Kernel VM & microSD writeback parameters
+├── tmpfiles/
+│   └── 99-orangepi-zero3-perf.conf        # CPU schedutil governor & THP=never at boot
+├── udev/
+│   └── 60-orangepi-zero3-io.rules         # MicroSD mq-deadline scheduler & 256 KiB read-ahead
 ├── systemd/
 │   ├── user/
 │   │   ├── omarchy-mem-cleaner.service
@@ -85,7 +101,7 @@ cd omarchy-orangepi-zero3-memory
 # 1. User-level optimizations (Hyprland, user services, startup cleanup loop)
 ./install-user.sh
 
-# 2. System-level optimizations (sysctl, ZRAM zstd, journald, system services, kernel reclaim loop)
+# 2. System-level optimizations (CPU schedutil, microSD I/O, sysctl, ZRAM zstd, journald, kernel reclaim loop)
 sudo ./install-system.sh
 ```
 

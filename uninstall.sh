@@ -9,8 +9,11 @@ if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
   rm -f /etc/systemd/system/omarchy-mem-reclaim.service
   rm -f /usr/local/sbin/omarchy-mem-reclaim-root.sh
   rm -f /etc/sysctl.d/99-orangepi-zero3-memory.conf
+  rm -f /etc/udev/rules.d/60-orangepi-zero3-io.rules
+  rm -f /etc/tmpfiles.d/99-orangepi-zero3-perf.conf
   rm -f /etc/systemd/zram-generator.conf.d/99-orangepi-zero3-zram.conf
   rm -f /etc/systemd/journald.conf.d/20-orangepi-zero3-journald.conf
+  udevadm control --reload-rules >/dev/null 2>&1 || true
   systemctl daemon-reload
   sysctl --system >/dev/null 2>&1 || true
   systemctl restart systemd-journald 2>/dev/null || true
