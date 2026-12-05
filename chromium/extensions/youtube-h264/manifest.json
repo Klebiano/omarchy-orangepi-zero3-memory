@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "YouTube Force H.264 (Orange Pi Zero 3)",
+  "version": "1.0.0",
+  "description": "Forces YouTube to serve H.264 (avc1) instead of AV1/VP9 for lower CPU usage and Cedrus VPU hardware decoding on Allwinner H618 SBCs.",
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://*.youtube-nocookie.com/*"
+      ],
+      "js": [
+        "force-h264.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    }
+  ]
+}

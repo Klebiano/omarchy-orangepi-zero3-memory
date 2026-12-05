@@ -55,5 +55,17 @@ if [[ -f "$HOME/.config/hypr/looknfeel.lua" ]]; then
   sed -i '/orangepi-zero3-lowmem/d; /Orange Pi Zero 3 low-memory overrides/d' "$HOME/.config/hypr/looknfeel.lua"
 fi
 
+# Revert optional YouTube H.264 injection & Cedrus VA-API user config
+EXT_DIR="$HOME/.local/share/omarchy-orangepi-zero3/youtube-h264"
+rm -rf "$HOME/.local/share/omarchy-orangepi-zero3"
+rm -f "$HOME/.config/uwsm/env.d/cedrus-vaapi.conf"
+for flags_file in "$HOME/.config/chrome-flags.conf" "$HOME/.config/chromium-flags.conf"; do
+  if [[ -f "$flags_file" ]]; then
+    sed -i "s|,${EXT_DIR}||g; s|^--load-extension=${EXT_DIR}$||g" "$flags_file"
+    sed -i 's|,VaapiIgnoreDriverChecks||g' "$flags_file"
+    sed -i '/^--use-gl=angle$/d; /^--use-angle=gles-egl$/d; /^$/d' "$flags_file"
+  fi
+done
+
 systemctl --user daemon-reload
 echo "==> User-level optimizations reverted."

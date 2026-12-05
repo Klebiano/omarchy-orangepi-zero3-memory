@@ -33,6 +33,11 @@ This project cuts idle RAM usage (bringing available RAM up to **~2.5–2.6 GiB*
   - `omarchy-startup-optimize.service`: ensures optional daemons remain stopped when the graphical session starts.
   - `omarchy-mem-cleaner.service`: conditional cleanup loop checking `MemAvailable` every 60s; when it drops below `900 MiB` (180s cooldown), cleans safe user caches (`~/.cache/thumbnails`, stale `/tmp` files, and `mesa_shader_cache` > 128 MiB).
 
+- **Optional YouTube H.264 injection + Cedrus VA-API (opt-in `[y/N]` prompt during `install-user.sh`):**
+  - On the Allwinner H618, the Mali-G31 GPU handles 3D/compositing while video decoding is handled by the **Cedrus VPU** (`/dev/video0`, supporting H.264/HEVC/VP8/MPEG-2 — not YouTube's default AV1/VP9).
+  - If you opt in (`y`), `install-user.sh` installs a tiny local unpacked extension (`chromium/extensions/youtube-h264/` — ~20 lines of vanilla JS injecting at `document_start` to force H.264 on YouTube without Chrome Web Store or `mpv`), appends it to `--load-extension=...` alongside Mali-G31/VA-API flags in `chrome-flags.conf` & `chromium-flags.conf`, sets `LIBVA_DRIVER_NAME=v4l2_request` via `~/.config/uwsm/env.d/cedrus-vaapi.conf`, and installs `libva-v4l2-request-git` from the **AUR**.
+  - > **AUR Security Warning:** The Arch User Repository (AUR) is community-maintained and unverified. Malicious or compromised AUR packages can execute arbitrary code during build/installation. This step is **disabled by default (`[y/N]`)** — always review the `PKGBUILD` before proceeding.
+
 ### 2. System-level SBC optimizations (`install-system.sh` — requires `sudo`)
 - **CPU frequency governor (`tmpfiles/99-orangepi-zero3-perf.conf`):**
   - Switches from legacy `ondemand` to **`schedutil`**, hooking directly into the Linux scheduler for snappier frequency ramp-up to `1.416 GHz` on UI/app launches while dropping to `480 MHz` at idle.
@@ -65,6 +70,8 @@ rw,noatime,commit=60
 ```text
 ├── assets/
 │   └── orangepi-zero3-demo.gif            # Live demo: opening btop & fastfetch on Orange Pi Zero 3
+├── chromium/
+│   └── extensions/youtube-h264/           # Minimal local JS extension forcing H.264 on YouTube
 ├── hypr/
 │   └── orangepi-zero3-lowmem.lua          # Low-memory & direct-scanout Hyprland overrides
 ├── scripts/
@@ -77,6 +84,8 @@ rw,noatime,commit=60
 │   └── 99-orangepi-zero3-perf.conf        # CPU schedutil governor & THP=never at boot
 ├── udev/
 │   └── 60-orangepi-zero3-io.rules         # MicroSD mq-deadline scheduler & 256 KiB read-ahead
+├── uwsm/
+│   └── cedrus-vaapi.conf                  # Optional LIBVA_DRIVER_NAME=v4l2_request env config
 ├── systemd/
 │   ├── user/
 │   │   ├── omarchy-mem-cleaner.service

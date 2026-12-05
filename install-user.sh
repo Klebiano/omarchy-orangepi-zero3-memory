@@ -54,4 +54,93 @@ if [[ -d "/run/user/$(id -u)/hypr" ]]; then
   fi
 fi
 
+configure_chromium_flags() {
+  local flags_file="$1"
+  local ext_dir="$2"
+
+  [[ -f "$flags_file" ]] || touch "$flags_file"
+
+  # Append youtube-h264 to existing --load-extension=... line (preserving Omarchy defaults)
+  if grep -q '^--load-extension=' "$flags_file"; then
+    if ! grep -Fq "$ext_dir" "$flags_file"; then
+      sed -i "s|^--load-extension=.*|&,${ext_dir}|" "$flags_file"
+    fi
+  else
+    printf -- '--load-extension=%s\n' "$ext_dir" >> "$flags_file"
+  fi
+
+  # Append VaapiIgnoreDriverChecks to existing --enable-features=... line
+  if grep -q '^--enable-features=' "$flags_file"; then
+    if ! grep -Fq 'VaapiIgnoreDriverChecks' "$flags_file"; then
+      sed -i 's|^--enable-features=.*|&,VaapiIgnoreDriverChecks|' "$flags_file"
+    fi
+  else
+    printf -- '--enable-features=AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL,VaapiIgnoreDriverChecks\n' >> "$flags_file"
+  fi
+
+  # Ensure ANGLE GLES/EGL backend for Mali-G31 (Panfrost)
+  grep -Fqx -- '--use-gl=angle' "$flags_file" || printf -- '--use-gl=angle\n' >> "$flags_file"
+  grep -Fqx -- '--use-angle=gles-egl' "$flags_file" || printf -- '--use-angle=gles-egl\n' >> "$flags_file"
+}
+
+install_optional_video_hwaccel() {
+  local ext_dest="$HOME/.local/share/omarchy-orangepi-zero3/youtube-h264"
+
+  echo "==> Installing local YouTube Force-H.264 extension to $ext_dest"
+  install -d -m 0755 "$ext_dest"
+  install -m 0644 "$REPO_DIR/chromium/extensions/youtube-h264/manifest.json" "$ext_dest/manifest.json"
+  install -m 0644 "$REPO_DIR/chromium/extensions/youtube-h264/force-h264.js" "$ext_dest/force-h264.js"
+
+  echo "==> Updating Chromium/Chrome flags (preserving Omarchy defaults)"
+  configure_chromium_flags "$HOME/.config/chrome-flags.conf" "$ext_dest"
+  configure_chromium_flags "$HOME/.config/chromium-flags.conf" "$ext_dest"
+
+  echo "==> Installing Cedrus VA-API environment variables in ~/.config/uwsm/env.d/"
+  install -d -m 0755 "$HOME/.config/uwsm/env.d"
+  install -m 0644 "$REPO_DIR/uwsm/cedrus-vaapi.conf" "$HOME/.config/uwsm/env.d/cedrus-vaapi.conf"
+
+  echo "==> Installing libva-v4l2-request-git from AUR"
+  if command -v yay >/dev/null 2>&1; then
+    yay -S --needed libva-v4l2-request-git
+  elif command -v paru >/dev/null 2>&1; then
+    paru -S --needed libva-v4l2-request-git
+  else
+    echo "Neither 'yay' nor 'paru' was found. Please install 'libva-v4l2-request-git' from the AUR manually." >&2
+  fi
+}
+
+echo ""
+echo "------------------------------------------------------------------------"
+echo "Optional: YouTube H.264 Injection + Allwinner Cedrus VA-API (AUR)"
+echo "------------------------------------------------------------------------"
+echo "Why: On Orange Pi Zero 3 (Allwinner H618), the Mali-G31 GPU does not"
+echo "decode video. Hardware decoding is handled by the Cedrus VPU (/dev/video0),"
+echo "which supports H.264/HEVC/VP8/MPEG-2 (not YouTube's default AV1/VP9)."
+echo "Enabling this option will:"
+echo "  1. Inject a small local JS extension (~/.local/share/omarchy-orangepi-zero3/youtube-h264)"
+echo "     via --load-extension to force YouTube to serve H.264 instead of AV1/VP9."
+echo "  2. Update ~/.config/chrome-flags.conf and ~/.config/chromium-flags.conf"
+echo "     with Mali-G31 ANGLE/GLES and VA-API flags."
+echo "  3. Set LIBVA_DRIVER_NAME=v4l2_request in ~/.config/uwsm/env.d/."
+echo "  4. Install 'libva-v4l2-request-git' from the AUR to bridge VA-API to Cedrus."
+echo ""
+echo "SECURITY WARNING: The Arch User Repository (AUR) is community-maintained"
+echo "and unverified. Malicious or compromised AUR packages can execute arbitrary"
+echo "code during build/installation. Always inspect the PKGBUILD before installing."
+echo "------------------------------------------------------------------------"
+
+if [[ -t 0 ]]; then
+  read -r -p "Install YouTube H.264 injection, Chromium flags, and libva-v4l2-request-git from AUR? [y/N]: " ans
+  case "${ans:-N}" in
+    [yY]|[yY][eE][sS])
+      install_optional_video_hwaccel
+      ;;
+    *)
+      echo "==> Skipping optional YouTube H.264 / AUR video hardware acceleration."
+      ;;
+  esac
+else
+  echo "==> Non-interactive shell detected; skipping optional AUR video acceleration prompt."
+fi
+
 echo "==> User-level optimizations applied successfully!"
