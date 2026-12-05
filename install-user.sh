@@ -99,13 +99,30 @@ install_optional_video_hwaccel() {
   install -d -m 0755 "$HOME/.config/uwsm/env.d"
   install -m 0644 "$REPO_DIR/uwsm/cedrus-vaapi.conf" "$HOME/.config/uwsm/env.d/cedrus-vaapi.conf"
 
-  echo "==> Installing libva-v4l2-request-git from AUR"
-  if command -v yay >/dev/null 2>&1; then
-    yay -S --needed libva-v4l2-request-git
-  elif command -v paru >/dev/null 2>&1; then
-    paru -S --needed libva-v4l2-request-git
+  echo "==> Installing VA-API V4L2-request driver"
+  if pacman -Si libva-v4l2_request-avd >/dev/null 2>&1; then
+    echo "==> Found official Omarchy package 'libva-v4l2_request-avd' (pre-compiled, signed — no AUR needed)"
+    sudo pacman -S --needed libva-v4l2_request-avd
   else
-    echo "Neither 'yay' nor 'paru' was found. Please install 'libva-v4l2-request-git' from the AUR manually." >&2
+    echo ""
+    echo "SECURITY WARNING: The Arch User Repository (AUR) is community-maintained"
+    echo "and unverified. Malicious or compromised AUR packages can execute arbitrary"
+    echo "code during build/installation. Always inspect the PKGBUILD before installing."
+    read -r -p "Install 'libva-v4l2-request' (v1.3) from the AUR? [y/N]: " aur_ans
+    case "${aur_ans:-N}" in
+      [yY]|[yY][eE][sS])
+        if command -v yay >/dev/null 2>&1; then
+          yay -S --needed libva-v4l2-request
+        elif command -v paru >/dev/null 2>&1; then
+          paru -S --needed libva-v4l2-request
+        else
+          echo "Neither 'yay' nor 'paru' was found. Please install 'libva-v4l2-request' manually." >&2
+        fi
+        ;;
+      *)
+        echo "==> Skipping AUR driver installation (YouTube H.264 JS injection & Chromium flags are still active)."
+        ;;
+    esac
   fi
 }
 
@@ -122,15 +139,17 @@ echo "     via --load-extension to force YouTube to serve H.264 instead of AV1/V
 echo "  2. Update ~/.config/chrome-flags.conf and ~/.config/chromium-flags.conf"
 echo "     with Mali-G31 ANGLE/GLES and VA-API flags."
 echo "  3. Set LIBVA_DRIVER_NAME=v4l2_request in ~/.config/uwsm/env.d/."
-echo "  4. Install 'libva-v4l2-request-git' from the AUR to bridge VA-API to Cedrus."
+echo "  4. Install the VA-API V4L2-request driver: prefers the official signed"
+echo "     Omarchy package 'libva-v4l2_request-avd' (no AUR needed), or optionally"
+echo "     falls back to 'libva-v4l2-request' (v1.3) from the AUR."
 echo ""
-echo "SECURITY WARNING: The Arch User Repository (AUR) is community-maintained"
-echo "and unverified. Malicious or compromised AUR packages can execute arbitrary"
-echo "code during build/installation. Always inspect the PKGBUILD before installing."
+echo "SECURITY WARNING (if using AUR fallback): The Arch User Repository (AUR) is"
+echo "community-maintained and unverified. Malicious or compromised AUR packages can"
+echo "execute arbitrary code during build/installation. Always inspect the PKGBUILD."
 echo "------------------------------------------------------------------------"
 
 if [[ -t 0 ]]; then
-  read -r -p "Install YouTube H.264 injection, Chromium flags, and libva-v4l2-request-git from AUR? [y/N]: " ans
+  read -r -p "Install YouTube H.264 injection, Chromium flags, and Cedrus VA-API driver? [y/N]: " ans
   case "${ans:-N}" in
     [yY]|[yY][eE][sS])
       install_optional_video_hwaccel
