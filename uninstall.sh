@@ -66,6 +66,13 @@ for flags_file in "$HOME/.config/chrome-flags.conf" "$HOME/.config/chromium-flag
     sed -i '/^--use-gl=angle$/d; /^--use-angle=gles-egl$/d; /^$/d' "$flags_file"
   fi
 done
+for base in "$HOME/.config/mozilla/firefox" "$HOME/.mozilla/firefox"; do
+  [[ -d "$base" ]] || continue
+  for user_js in "$base"/*/user.js; do
+    [[ -f "$user_js" ]] || continue
+    sed -i '\|^// BEGIN omarchy-orangepi-zero3-video$|,\|^// END omarchy-orangepi-zero3-video$|d' "$user_js"
+  done
+done
 
 systemctl --user daemon-reload
 echo "==> User-level optimizations reverted."

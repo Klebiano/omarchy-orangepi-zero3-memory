@@ -83,6 +83,29 @@ configure_chromium_flags() {
   grep -Fqx -- '--use-angle=gles-egl' "$flags_file" || printf -- '--use-angle=gles-egl\n' >> "$flags_file"
 }
 
+configure_firefox_prefs() {
+  local src_js="$REPO_DIR/firefox/user-h264-vaapi.js"
+  local marker_begin="// BEGIN omarchy-orangepi-zero3-video"
+  local marker_end="// END omarchy-orangepi-zero3-video"
+  local profile_dir
+
+  for base in "$HOME/.config/mozilla/firefox" "$HOME/.mozilla/firefox"; do
+    [[ -d "$base" ]] || continue
+    for profile_dir in "$base"/*.default* "$base"/*default-release*; do
+      [[ -d "$profile_dir" ]] || continue
+      local user_js="$profile_dir/user.js"
+      [[ -f "$user_js" ]] || touch "$user_js"
+      # Remove previous managed block if present
+      sed -i "\|^${marker_begin}\$|,\|^${marker_end}\$|d" "$user_js"
+      {
+        printf '\n%s\n' "$marker_begin"
+        cat "$src_js"
+        printf '%s\n' "$marker_end"
+      } >> "$user_js"
+    done
+  done
+}
+
 install_optional_video_hwaccel() {
   local ext_dest="$HOME/.local/share/omarchy-orangepi-zero3/youtube-h264"
 
@@ -94,6 +117,9 @@ install_optional_video_hwaccel() {
   echo "==> Updating Chromium/Chrome flags (preserving Omarchy defaults)"
   configure_chromium_flags "$HOME/.config/chrome-flags.conf" "$ext_dest"
   configure_chromium_flags "$HOME/.config/chromium-flags.conf" "$ext_dest"
+
+  echo "==> Updating Firefox profile user.js (force H.264 + VA-API)"
+  configure_firefox_prefs
 
   echo "==> Installing Cedrus VA-API environment variables in ~/.config/uwsm/env.d/"
   install -d -m 0755 "$HOME/.config/uwsm/env.d"

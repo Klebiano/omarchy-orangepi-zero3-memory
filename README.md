@@ -35,7 +35,7 @@ This project cuts idle RAM usage (bringing available RAM up to **~2.5–2.6 GiB*
 
 - **Optional YouTube H.264 injection + Cedrus VA-API (opt-in `[y/N]` prompt during `install-user.sh`):**
   - On the Allwinner H618, the Mali-G31 GPU handles 3D/compositing while video decoding is handled by the **Cedrus VPU** (`/dev/video0`, supporting H.264/HEVC/VP8/MPEG-2 — not YouTube's default AV1/VP9).
-  - If you opt in (`y`), `install-user.sh` installs a tiny local unpacked extension (`chromium/extensions/youtube-h264/` — ~20 lines of vanilla JS injecting at `document_start` to force H.264 on YouTube without Chrome Web Store or `mpv`), appends it to `--load-extension=...` alongside Mali-G31/VA-API flags in `chrome-flags.conf` & `chromium-flags.conf`, sets `LIBVA_DRIVER_NAME=v4l2_request` via `~/.config/uwsm/env.d/cedrus-vaapi.conf`, and installs the VA-API V4L2-request driver — preferring the official signed Omarchy package **`libva-v4l2_request-avd`** (no AUR needed), with an optional fallback to **`libva-v4l2-request` (v1.3)** from the AUR.
+  - If you opt in (`y`), `install-user.sh` installs a tiny local unpacked extension (`chromium/extensions/youtube-h264/` — ~20 lines of vanilla JS injecting at `document_start` to force H.264 on YouTube without Chrome Web Store or `mpv`), appends it to `--load-extension=...` alongside Mali-G31/VA-API flags in `chrome-flags.conf` & `chromium-flags.conf`, adds native H.264 + VA-API preferences (`firefox/user-h264-vaapi.js`) to Firefox's `user.js`, sets `LIBVA_DRIVER_NAME=v4l2_request` via `~/.config/uwsm/env.d/cedrus-vaapi.conf`, and installs the VA-API V4L2-request driver — preferring the official signed Omarchy package **`libva-v4l2_request-avd`** (no AUR needed), with an optional fallback to **`libva-v4l2-request` (v1.3)** from the AUR.
   - > **AUR Security Warning:** If falling back to the AUR, note that the Arch User Repository is community-maintained and unverified; malicious or compromised AUR packages can execute arbitrary code during build/installation. This step is **disabled by default (`[y/N]`)** — always review the `PKGBUILD` before proceeding.
 
 ### 2. System-level SBC optimizations (`install-system.sh` — requires `sudo`)
@@ -72,6 +72,8 @@ rw,noatime,commit=60
 │   └── orangepi-zero3-demo.gif            # Live demo: opening btop & fastfetch on Orange Pi Zero 3
 ├── chromium/
 │   └── extensions/youtube-h264/           # Minimal local JS extension forcing H.264 on YouTube
+├── firefox/
+│   └── user-h264-vaapi.js                 # Native Firefox prefs forcing H.264 + VA-API
 ├── hypr/
 │   └── orangepi-zero3-lowmem.lua          # Low-memory & direct-scanout Hyprland overrides
 ├── scripts/
