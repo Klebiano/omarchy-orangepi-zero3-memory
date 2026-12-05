@@ -1,0 +1,14 @@
+[Unit]
+Description=Omarchy Orange Pi Zero 3 Conditional Memory Cleaner Loop (User)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/omarchy-mem-cleaner.sh
+Restart=on-failure
+RestartSec=10
+Nice=15
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=default.target

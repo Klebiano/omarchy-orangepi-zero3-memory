@@ -1,0 +1,14 @@
+[Unit]
+Description=Omarchy Orange Pi Zero 3 Conditional Kernel Memory Reclaim Loop
+After=multi-user.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/omarchy-mem-reclaim-root.sh
+Restart=on-failure
+RestartSec=15
+Nice=15
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

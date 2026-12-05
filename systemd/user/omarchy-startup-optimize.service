@@ -1,0 +1,10 @@
+[Unit]
+Description=Omarchy Orange Pi Zero 3 Startup Memory Optimization (User)
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/omarchy-startup-optimize.sh
+
+[Install]
+WantedBy=default.target
